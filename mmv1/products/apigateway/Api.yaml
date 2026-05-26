@@ -15,6 +15,44 @@
 name: 'Api'
 description: |
   A consumable API that can be used by multiple Gateways.
+
+  ## Destroying an API with nested resources
+
+  The API Gateway service does not support cascading deletion. Attempting to
+  delete an API that still has `ApiConfig` or `Gateway` resources nested under
+  it returns `400 Bad Request` with `has nested resources`, even though the
+  error message mentions a `force` flag — the Google Cloud API Gateway service
+  does not actually accept a `force` query parameter.
+
+  This commonly leaves a project in an unrecoverable state when:
+
+   1. The `apigateway.googleapis.com` service is disabled by Terraform (via
+      `google_project_service` with `disable_on_destroy = true`) before the
+      API and its children are deleted; the disabled service then blocks
+      re-deletion attempts.
+   2. Or the API has `ApiConfig` / `Gateway` children that were created
+      out-of-band (e.g. via `gcloud` or the console) and are not in the
+      Terraform state.
+
+  Recommended patterns to avoid this:
+
+   * Manage **all** dependent `google_api_gateway_api_config` and
+     `google_api_gateway_gateway` resources in the same Terraform
+     configuration as this `google_api_gateway_api`. Do not mix
+     Terraform-managed and out-of-band resources for a single API.
+   * Add an explicit `depends_on` from this resource (and from each child
+     `google_api_gateway_api_config` / `google_api_gateway_gateway`) to the
+     `google_project_service` resource that enables
+     `apigateway.googleapis.com`. This keeps the service enabled until after
+     the children are torn down.
+   * Avoid `disable_on_destroy = true` on the API Gateway service in projects
+     where out-of-band API Gateway resources may exist.
+   * If you encounter the zombie-project state described above, the
+     workaround is to manually re-enable `apigateway.googleapis.com` (and any
+     other API Gateway services such as `apigateway.clients6.googleapis.com`
+     and the managed service produced by the API), then delete the orphaned
+     child resources via the console or `gcloud`, and finally delete the
+     project.
 min_version: 'beta'
 references:
   guides:

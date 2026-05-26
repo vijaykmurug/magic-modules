@@ -14,7 +14,36 @@
 ---
 name: 'ApiConfig'
 description: |
-  An API Configuration is an association of an API Controller Config and a Gateway Config
+  An API Configuration is an association of an API Controller Config and a Gateway Config.
+
+  ## Destroying an ApiConfig with attached Gateways
+
+  The API Gateway service does not support cascading deletion. Attempting to
+  delete an `ApiConfig` that still has a `Gateway` referencing it returns
+  `400 Bad Request` with `has nested resources`; the `force` flag mentioned
+  in that error is **not** accepted by the API and cannot be used to bypass
+  the check.
+
+  When `terraform destroy` is run against a configuration that also disables
+  `apigateway.googleapis.com` (via `google_project_service` with
+  `disable_on_destroy = true`), the project can be left in an unrecoverable
+  state if the destroy ordering deletes the service before the dependent
+  `Gateway` resources.
+
+  Recommended patterns:
+
+   * Manage every `google_api_gateway_gateway` that references this config in
+     the same Terraform configuration, so destroy order tears them down
+     first.
+   * Add an explicit `depends_on` from this resource (and from each
+     dependent `google_api_gateway_gateway`) to the `google_project_service`
+     that enables `apigateway.googleapis.com`, so the service stays enabled
+     until after the gateways are gone.
+   * Avoid `disable_on_destroy = true` on the API Gateway service when
+     out-of-band gateways may exist.
+
+  See the `google_api_gateway_api` resource documentation for the full
+  recovery procedure if a project has already entered the zombie state.
 min_version: 'beta'
 references:
   guides:
